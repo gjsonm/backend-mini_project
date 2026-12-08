@@ -1,16 +1,63 @@
-import http from "node:http";
-import fs from "node:fs";
+import https from "node:https";
+import fs, { readFileSync } from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
 
-const proxy = new http.Server();
+const privateKeyPath = path.resolve(import.meta.dirname, "server.key");
+const certPath = path.resolve(import.meta.dirname, "server.crt");
+
+const privateKey = fs.readFileSync(privateKeyPath);
+const cert = fs.readFileSync(certPath);
+
+let adminSessionId = '';
+
+const proxy = new https.Server({
+  key: privateKey,
+  cert: cert
+});
+
 const contentServer = "localhost";
 const port = 3001;
-
 
 proxy.on("request", (req, res) => {
   const method = req.method;
   const path = req.url;
 
-  if (method === "GET" && path === "/statistics") {
+  if (method === "GET" && path === "/login") {
+    const loginPage = fs.readFileSync("./login.html")
+    res.writeHead(200, { "Content-Type": "text/html" });
+    res.end(loginPage);
+  }
+  else if (method === "POST" && path === "/login") {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk.toString();
+    });
+
+    req.on("end", () => {
+      
+
+      const usernameParams = url.searchParams.get("username");
+      const passwordParams = url.searchParams.get("password");
+      const user = JSON.parse(fs.readFileSync("./data/credential.json", "utf8"));
+
+      if (usernameParams === user.username && user.password === crypto.scryptSync(passwordParams, "salt", 64).toString('hex')) {
+        const sessionId = crypto.randomBytes(32).toString('hex');
+        adminSessionId = sessionId;
+
+        res.writeHead(302, {
+          "Content-Type": "text/plain",
+          "Set-Cookie": `sessionId=${sessionId}; SameSite=strict; HttpOnly; Secure; Max-Age=600`,
+          "Location": "/statistics"
+        });
+        res.end();
+      }
+    });
+  }
+  else if (method === "GET" && path === "/statistics") {
+    if (!adminSessionId || !req.headers.cookie.includes(`sessionId=${adminSessionId}`)) {
+      res.end(403);
+    }
     try {
       const stats = getStats();
       const html = createHTML(stats);
@@ -36,7 +83,7 @@ proxy.on("request", (req, res) => {
       console.log("Error:", error.message);
     }
 
-    const contentReq = http.request({
+    const contentReq = https.request({
       host: contentServer,
       port: port,
       method: method,
@@ -64,7 +111,7 @@ proxy.on("request", (req, res) => {
 fs.writeFileSync("./data/data.json", "");
 
 proxy.listen("3000", () => {
-  console.log("http://localhost:3000 jalan");
+  console.log("https://localhost:3000 jalan");
 });
 
 function readDB() {
