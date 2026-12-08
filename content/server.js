@@ -48,8 +48,8 @@ server.on("request", (req, res) => {
 
     //Karena .jpg udah terkompresi, jadi tidak perlu di kompres lagi
     stream.on("open", () => {
-      res.writeHead(200, { "content-type": contentType });
-      stream.pipe(res);
+      res.writeHead(200, { "content-type": contentType, "content-encoding": "gzip"});
+      stream.pipe(zlib.createGzip()).pipe(res);
     });
 
     stream.on("error", (err) => {
