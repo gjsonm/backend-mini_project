@@ -15,7 +15,6 @@ server.on("request", (req, res) => {
         ".png": "image/png",
         ".svg": "image/svg+xml",
         ".html": "text/html",
-        ".css": "text/css"
     }
 
     if (method === "GET" && reqPath === "/") {
