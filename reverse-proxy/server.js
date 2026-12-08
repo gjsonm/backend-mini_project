@@ -5,6 +5,7 @@ const proxy = new http.Server();
 const contentServer = "localhost";
 const port = 3001;
 
+
 proxy.on("request", (req, res) => {
   const method = req.method;
   const path = req.url;
@@ -58,6 +59,9 @@ proxy.on("request", (req, res) => {
     req.pipe(contentReq);
   }
 });
+
+//Mengosongkan file data.json saat server dijalankan
+fs.writeFileSync("./data/data.json", "");
 
 proxy.listen("3000", () => {
   console.log("http://localhost:3000 jalan");
