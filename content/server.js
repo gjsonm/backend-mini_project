@@ -53,10 +53,6 @@ server.on("request", (req, res) => {
                 res.end('Terjadi kesalahan pada server');
             }
         });
-    } else if (method === "GET" && reqPath === "/style.css") {
-        const styleCss = fs.createReadStream("./style.css");
-        res.writeHead(200, { "content-type": types[".css"] });
-        styleCss.pipe(res);
     } else {
         res.writeHead(404, { "Content-Type": "text/plain" });
         res.end("404 Not Found");
