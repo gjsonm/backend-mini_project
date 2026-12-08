@@ -1,4 +1,5 @@
 import https from "node:https";
+import http from "node:http";
 import fs, { readFileSync } from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -9,7 +10,7 @@ const certPath = path.resolve(import.meta.dirname, "server.crt");
 const privateKey = fs.readFileSync(privateKeyPath);
 const cert = fs.readFileSync(certPath);
 
-let adminSessionId = '';
+const activeSession = new Set();
 
 const proxy = new https.Server({
   key: privateKey,
@@ -24,9 +25,25 @@ proxy.on("request", (req, res) => {
   const path = req.url;
 
   if (method === "GET" && path === "/login") {
-    const loginPage = fs.readFileSync("./login.html")
-    res.writeHead(200, { "Content-Type": "text/html" });
-    res.end(loginPage);
+    const cookies = req.headers.cookie || "";
+
+    const sessionCookie = cookies
+      .split(";")
+      .map((c) => c.trim())
+      .find((data) => data.startsWith("sessionId="));
+    const id = sessionCookie ? sessionCookie.split("=")[1] : null;
+
+    if (activeSession.has(id)) {
+      res.writeHead(302, {
+        "Location": "/statistics"
+      });
+      res.end();
+    }
+    else {
+      const loginPage = fs.readFileSync("./login.html")
+      res.writeHead(200, { "Content-Type": "text/html" });
+      res.end(loginPage);
+    }
   }
   else if (method === "POST" && path === "/login") {
     let body = '';
@@ -35,15 +52,15 @@ proxy.on("request", (req, res) => {
     });
 
     req.on("end", () => {
-      
+      const url = new URLSearchParams(body);
 
-      const usernameParams = url.searchParams.get("username");
-      const passwordParams = url.searchParams.get("password");
+      const usernameParams = url.get("username") || "";
+      const passwordParams = url.get("password") || "";
       const user = JSON.parse(fs.readFileSync("./data/credential.json", "utf8"));
 
       if (usernameParams === user.username && user.password === crypto.scryptSync(passwordParams, "salt", 64).toString('hex')) {
         const sessionId = crypto.randomBytes(32).toString('hex');
-        adminSessionId = sessionId;
+        activeSession.add(sessionId);
 
         res.writeHead(302, {
           "Content-Type": "text/plain",
@@ -52,21 +69,37 @@ proxy.on("request", (req, res) => {
         });
         res.end();
       }
+      else {
+        res.writeHead(401, { "Content-Type": "text/plain" });
+        res.end("Username atau password salah");
+      }
     });
   }
   else if (method === "GET" && path === "/statistics") {
-    if (!adminSessionId || !req.headers.cookie.includes(`sessionId=${adminSessionId}`)) {
-      res.end(403);
-    }
-    try {
-      const stats = getStats();
-      const html = createHTML(stats);
-      res.writeHead(200, { "Content-Type": "text/html" });
-      res.end(html);
-    } catch (error) {
-      console.log("Error:", error.message);
-      res.writeHead(500, { "Content-Type": "text/plain" });
-      res.end("Gagal memuat statistik");
+    const cookies = req.headers.cookie || "";
+
+    const sessionCookie = cookies
+      .split(";")
+      .map((c) => c.trim())
+      .find((data) => data.startsWith("sessionId="));
+    const id = sessionCookie ? sessionCookie.split("=")[1] : null;
+
+    if (!activeSession.has(id)) {
+      res.writeHead(302, {
+        "Location": "/login"
+      });
+      res.end();
+    } else {
+      try {
+        const stats = getStats();
+        const html = createHTML(stats);
+        res.writeHead(200, { "Content-Type": "text/html" });
+        res.end(html);
+      } catch (error) {
+        console.log("Error:", error.message);
+        res.writeHead(500, { "Content-Type": "text/plain" });
+        res.end("Gagal memuat statistik");
+      }
     }
   } else {
     const clientIP = getIP(req);
@@ -83,7 +116,7 @@ proxy.on("request", (req, res) => {
       console.log("Error:", error.message);
     }
 
-    const contentReq = https.request({
+    const contentReq = http.request({
       host: contentServer,
       port: port,
       method: method,
