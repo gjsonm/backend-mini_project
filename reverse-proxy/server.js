@@ -14,7 +14,7 @@ const activeSession = new Set();
 
 const proxy = new https.Server({
   key: privateKey,
-  cert: cert
+  cert: cert,
 });
 
 const contentServer = "localhost";
@@ -24,6 +24,7 @@ proxy.on("request", (req, res) => {
   const method = req.method;
   const path = req.url;
 
+  //Untuk buka hal Login
   if (method === "GET" && path === "/login") {
     const cookies = req.headers.cookie || "";
 
@@ -35,19 +36,19 @@ proxy.on("request", (req, res) => {
 
     if (activeSession.has(id)) {
       res.writeHead(302, {
-        "Location": "/statistics"
+        Location: "/statistics",
       });
       res.end();
-    }
-    else {
-      const loginPage = fs.readFileSync("./login.html")
+    } else {
+      const loginPage = fs.readFileSync("./login.html");
       res.writeHead(200, { "Content-Type": "text/html" });
       res.end(loginPage);
     }
   }
+  //Untuk proses login
   else if (method === "POST" && path === "/login") {
-    let body = '';
-    req.on('data', (chunk) => {
+    let body = "";
+    req.on("data", (chunk) => {
       body += chunk.toString();
     });
 
@@ -56,25 +57,31 @@ proxy.on("request", (req, res) => {
 
       const usernameParams = url.get("username") || "";
       const passwordParams = url.get("password") || "";
-      const user = JSON.parse(fs.readFileSync("./data/credential.json", "utf8"));
+      const user = JSON.parse(
+        fs.readFileSync("./data/credential.json", "utf8"),
+      );
 
-      if (usernameParams === user.username && user.password === crypto.scryptSync(passwordParams, "salt", 64).toString('hex')) {
-        const sessionId = crypto.randomBytes(32).toString('hex');
+      if (
+        usernameParams === user.username &&
+        user.password ===
+          crypto.scryptSync(passwordParams, "salt", 64).toString("hex")
+      ) {
+        const sessionId = crypto.randomBytes(32).toString("hex");
         activeSession.add(sessionId);
 
         res.writeHead(302, {
           "Content-Type": "text/plain",
           "Set-Cookie": `sessionId=${sessionId}; SameSite=strict; HttpOnly; Secure; Max-Age=600`,
-          "Location": "/statistics"
+          Location: "/statistics",
         });
         res.end();
-      }
-      else {
+      } else {
         res.writeHead(401, { "Content-Type": "text/plain" });
         res.end("Username atau password salah");
       }
     });
   }
+  //Untuk halaman statatistik
   else if (method === "GET" && path === "/statistics") {
     const cookies = req.headers.cookie || "";
 
@@ -86,7 +93,7 @@ proxy.on("request", (req, res) => {
 
     if (!activeSession.has(id)) {
       res.writeHead(302, {
-        "Location": "/login"
+        Location: "/login",
       });
       res.end();
     } else {
@@ -103,18 +110,17 @@ proxy.on("request", (req, res) => {
     }
   } else {
     const clientIP = getIP(req);
-    try {
-      //Mengecek boleh lanjut atau tidak
-      const isAllowed = checkLog({ ip: clientIP, path: path });
-      writeLog({ ip: clientIP, path: path });
-      if (!isAllowed) {
-        res.writeHead(429, { "Content-Type": "text/plain" });
-        res.end(`Kalau request Path : "${path}", jangan sering-sering mas!`);
-        return;
-      }
-    } catch (error) {
-      console.log("Error:", error.message);
+    const isAllowed = checkLog({ ip: clientIP, path: path });
+
+    //Cek apakah sudah sering
+    if (!isAllowed) {
+      res.writeHead(429, { "Content-Type": "text/plain" });
+      res.end(`Kalau request Path : "${path}", jangan sering-sering mas!`);
+      return;
     }
+
+    //Tulis log
+    writeLog({ ip: clientIP, path: path });
 
     const contentReq = http.request({
       host: contentServer,
@@ -148,6 +154,10 @@ proxy.listen("3000", () => {
 });
 
 function readDB() {
+  //Cek apakah ad fileny ato kgk
+  if (!fs.existsSync("./data/data.json")) {
+    return [];
+  }
   const data = fs.readFileSync("./data/data.json", "utf8");
   return data ? JSON.parse(data) : [];
 }
@@ -157,7 +167,7 @@ function writeLog(logData) {
   const data = readDB();
   const newLog = {
     ip: logData.ip,
-    timestamp: new Date().toLocaleString("id-ID", {
+    timestamp: new Date().toLocaleString("sv-SE", {
       timeZone: "Asia/Jakarta",
     }),
     path: logData.path,
@@ -176,12 +186,10 @@ function checkLog(logData) {
   //Mengecek apakah ada log yang sama dalam 20 detik terakhir
   if (newData.length > 0) {
     //Mengecek ke 20 detik terakhir
-    const waktuTerakhir = new Date(Date.now() - 20000).toLocaleString("id-ID", {
+    const waktuTerakhir = new Date(Date.now() - 20000).toLocaleString("sv-SE", {
       timeZone: "Asia/Jakarta",
     });
-    let daftarWaktu20 = newData.filter(
-      (log) => log.timestamp >= waktuTerakhir
-    );
+    let daftarWaktu20 = newData.filter((log) => log.timestamp >= waktuTerakhir);
     // Tolak jika sudah lebih dari 3 request dalam 20 detik terakhir
     if (daftarWaktu20.length > 2) {
       return false;
@@ -235,13 +243,13 @@ function createHTML(stats) {
         <td>${item.path}</td>
         <td>${item.total}</td>
         <td>${item.lastAccess}</td>
-      </tr>`
+      </tr>`,
     )
     .join("");
 
   const template = fs.readFileSync("./statistics.html", "utf8");
   return template.replace(
     "<!--ROWS-->",
-    rows || '<tr><td colspan="4">Belum ada data request.</td></tr>'
+    rows || '<tr><td colspan="4">Belum ada data request.</td></tr>',
   );
 }
