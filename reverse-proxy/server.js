@@ -13,9 +13,8 @@ proxy.on("request", (req, res) => {
     try {
       const stats = getStats();
       const html = createHTML(stats);
-      fs.writeFileSync("./statistics.html", html);
       res.writeHead(200, { "Content-Type": "text/html" });
-      fs.createReadStream("./statistics.html").pipe(res);
+      res.end(html);
     } catch (error) {
       console.log("Error:", error.message);
       res.writeHead(500, { "Content-Type": "text/plain" });
@@ -156,29 +155,9 @@ function createHTML(stats) {
     )
     .join("");
 
-  return `<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <title>Statistik Request</title>
-  <style>
-    body { text-align: center; }
-    table { margin: 0 auto; }
-  </style>
-</head>
-<body>
-  <h2>Statistik Request Reverse Proxy</h2>
-  <table border="1">
-    <thead>
-      <tr>
-        <th>IP Address</th>
-        <th>Halaman (Path)</th>
-        <th>Total Request</th>
-        <th>Akses Terakhir</th>
-      </tr>
-    </thead>
-    <tbody>${rows || '<tr><td colspan="4">Belum ada data request.</td></tr>'}</tbody>
-  </table>
-</body>
-</html>`;
+  const template = fs.readFileSync("./statistics.html", "utf8");
+  return template.replace(
+    "<!--ROWS-->",
+    rows || '<tr><td colspan="4">Belum ada data request.</td></tr>'
+  );
 }
