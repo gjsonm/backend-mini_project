@@ -9,6 +9,9 @@ proxy.on("request", (req, res) => {
   const method = req.method;
   const path = req.url;
   const clientIP = getIP(req);
+  
+  console.log(method +" "+ path)
+
   try {
     //Mengecek boleh lanjut atau tidak
     const isAllowed = checkLog({ ip: clientIP, path: path });
